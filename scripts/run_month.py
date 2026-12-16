@@ -60,6 +60,8 @@ def main() -> int:
     ap.add_argument("--cap", type=int, default=0, help="本次最多提交条数，0 表示由配额决定")
     ap.add_argument("--wait", type=int, default=900,
                     help="提交后等待多少秒再校对（默认 900 = 15 分钟）")
+    ap.add_argument("--exclude-file", default="",
+                    help="排除清单 JSON（如 status/galold_dup_exclude_*.json），只排除 kind=exact 的条目")
     args = ap.parse_args()
 
     quota = remaining_quota()
@@ -68,6 +70,17 @@ def main() -> int:
         rows = conn.execute(PENDING_SQL).fetchall()
     finally:
         conn.close()
+
+    if args.exclude_file:
+        import json as _json
+        try:
+            items = _json.load(open(args.exclude_file, encoding="utf-8"))
+            drop = {int(x["egs_id"]) for x in items if x.get("kind") == "exact"}
+            kept = [r for r in rows if r["egs_id"] not in drop]
+            print(f"排除清单：{len(drop)} 条 exact 重复，待提交 {len(rows)} → {len(kept)}")
+            rows = kept
+        except (OSError, ValueError, KeyError) as exc:
+            raise SystemExit(f"读取排除清单失败：{exc}")
 
     limit = quota["quota"]
     if args.cap > 0:

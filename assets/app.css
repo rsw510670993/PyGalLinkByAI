@@ -324,3 +324,121 @@ details.fold .fold-b{padding:0 18px 18px}
     align-content:center;column-gap:6px;font-size:15px}
   .btn.big small{font-size:11px}
 }
+
+/* ==================== 数据页 · 方案 C（现代应用卡片，全部作用域 .data-page） ==================== */
+body.data-page{
+  color-scheme:light;
+  min-height:100vh;
+  --bg:#eef1f6; --surface:#ffffff; --surface-2:#f4f6fa;
+  --border:#e1e6ee; --border-strong:#d3d9e4;
+  --text:#161b26; --muted:#6c7689; --faint:#8a93a3;
+  --accent:#1f4fd8; --accent-hover:#1a43b8; --accent-soft:#e8eefc; --on-accent:#ffffff;
+  --ok:#0f7a55; --ok-soft:#e6f5ee;
+  --warn:#a85d00; --warn-soft:#fdf3e1;
+  --err:#b42318; --err-soft:#fdecea;
+  --info:#1d5fbf; --info-soft:#e8f0fb;
+  --shadow:0 1px 0 rgba(17,24,39,.04);
+  --focus:0 0 0 3px rgba(31,79,216,.22);
+  --dp-art:#e9edf4;
+}
+body.data-page main{max-width:1240px;padding:18px 24px 64px}
+
+/* 搜索 + 可折叠筛选面板 */
+.data-page .filters{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px}
+.data-page .search{flex:1;position:relative;min-width:0}
+.data-page .search::before{content:"";position:absolute;left:13px;top:50%;width:15px;height:15px;transform:translateY(-50%);pointer-events:none;
+  background:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238a93a3' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E") center/contain no-repeat}
+.data-page .search input{width:100%;height:42px;padding:0 14px 0 38px;border-radius:13px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-size:14px;font-family:inherit;outline:none}
+.data-page .search input::placeholder{color:var(--muted);opacity:.8}
+.data-page .search input:focus{border-color:var(--muted);box-shadow:0 0 0 3px rgba(31,79,216,.10)}
+.data-page .more{position:relative;flex:none}
+.data-page .more>summary{list-style:none;cursor:pointer;height:42px;display:flex;align-items:center;gap:6px;padding:0 15px;
+  border-radius:13px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;font-weight:600;white-space:nowrap;user-select:none}
+.data-page .more>summary::-webkit-details-marker{display:none}
+.data-page .more>summary::after{content:"▾";font-size:11px;color:var(--muted);margin-left:1px}
+.data-page .more>summary:focus-visible{outline:none;box-shadow:var(--focus)}
+.data-page .more[open]>summary{border-color:var(--muted)}
+.data-page .fp{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,calc(100vw - 28px));background:var(--surface);
+  border:1px solid var(--border);border-radius:16px;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px;
+  box-shadow:0 22px 50px rgba(0,0,0,.24);z-index:45}
+.data-page .fp label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted);min-width:0}
+.data-page .fp select{width:100%;height:38px;padding:0 8px;border-radius:10px;border:1px solid var(--border);
+  background:var(--surface-2);color:var(--text);font-size:13px;font-family:inherit;min-width:0}
+.data-page .fp select:focus{outline:none;border-color:var(--muted);box-shadow:var(--focus)}
+.data-page .fp .reset{grid-column:1/-1;height:36px;border-radius:10px;border:1px solid var(--border);background:transparent;
+  color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.data-page .fp .reset:hover{background:var(--surface-2);color:var(--text)}
+.data-page .fp .reset:focus-visible{outline:none;box-shadow:var(--focus)}
+
+/* 条件摘要 + 总数 */
+.data-page .toolbar{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 14px;font-size:12px;color:var(--muted)}
+.data-page .toolbar .sum{color:var(--text);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.data-page .toolbar #count{flex:none;white-space:nowrap}
+
+/* 卡片网格：白底圆角细边框，3/4 cover 铺满，状态胶囊位于封面右上角 */
+.data-page .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;padding:0;align-items:start}
+.data-page .cards>.empty{grid-column:1/-1;padding:60px 16px;text-align:center;color:var(--muted);font-size:13px}
+.data-page .game{position:relative;display:flex;flex-direction:column;min-width:0;cursor:pointer;background:var(--surface);
+  border:1px solid var(--border);border-radius:14px;overflow:hidden;text-decoration:none;
+  transition:transform .2s ease,box-shadow .2s ease}
+.data-page .game:hover{transform:translateY(-3px);box-shadow:0 12px 26px -14px rgba(20,35,70,.35)}
+.data-page .art{position:relative;width:100%;aspect-ratio:3/4;flex:none;overflow:hidden;background:var(--dp-art)}
+.data-page .art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.data-page .art.noimg img{display:none}
+.data-page .art.noimg::after{content:"无封面";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:var(--muted);font-size:12px;letter-spacing:.08em}
+.data-page .game[data-stage="downloaded"]{--dot:#38c98b}
+.data-page .game[data-stage="submitted"]{--dot:#5b9bff}
+.data-page .game[data-stage="linked"]{--dot:#e8a23c}
+.data-page .game[data-stage="failed"]{--dot:#ee6a5f}
+.data-page .game[data-stage="dup"]{--dot:#9aa3b2}
+.data-page .game[data-stage="none"]{--dot:#b3b9c6}
+.data-page .st{position:absolute;top:8px;right:8px;z-index:2;display:inline-flex;align-items:center;gap:5px;
+  padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.86);color:#1a2130;font-size:10px;font-weight:600;line-height:1.2;
+  white-space:nowrap;box-shadow:0 2px 6px rgba(10,20,40,.15);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.data-page .st::before{content:"";width:5px;height:5px;border-radius:99px;background:var(--dot,#b3b9c6);flex:none}
+.data-page .meta{padding:10px 11px 12px;min-width:0}
+.data-page .tt{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font-size:13px;font-weight:650;line-height:1.4;min-height:2.8em;color:var(--text)}
+.data-page .sub{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;margin-top:4px;font-size:11px;color:var(--muted)}
+.data-page .sub .co{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.data-page .sub .dt{flex:none}
+.data-page .sub .sep{flex:none;opacity:.5}
+
+/* 分页 */
+.data-page .pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:30px;font-size:12.5px;color:var(--muted)}
+.data-page .pager button{height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--border);background:var(--surface);
+  color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.data-page .pager button:hover:not([disabled]){border-color:var(--border-strong);background:var(--surface-2)}
+.data-page .pager button:focus-visible{outline:none;box-shadow:var(--focus)}
+.data-page .pager button[disabled]{opacity:.35;cursor:default}
+.data-page .pager span{font-variant-numeric:tabular-nums}
+
+/* 灯箱（大图预览） */
+.data-page .lb{position:fixed;inset:0;z-index:100;padding:24px;display:none;align-items:center;justify-content:center;
+  background:rgba(6,8,12,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.data-page .lb.on{display:flex}
+.data-page .lb img{max-width:min(94vw,640px);max-height:88vh;border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.data-page .lb-close{position:absolute;top:14px;right:16px;width:40px;height:40px;border-radius:999px;border:0;cursor:pointer;
+  background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
+.data-page .lb-close:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.5)}
+
+/* 手机：两列卡片、44px 触控高度、16px 输入防缩放、给底部导航留白 */
+@media (max-width:640px){
+  body.data-page main{padding:14px 14px 64px}
+  .data-page .filters{gap:8px;margin-bottom:12px}
+  .data-page .search input{height:44px;font-size:16px}
+  .data-page .more>summary{height:44px;padding:0 13px;font-size:13px}
+  .data-page .fp select{height:44px;font-size:16px}
+  .data-page .fp .reset{height:44px}
+  .data-page .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .data-page .tt{font-size:12.5px}
+  .data-page .pager{gap:10px;margin-top:24px}
+  .data-page .pager button{height:44px;padding:0 16px}
+  .data-page .lb{padding:16px}
+  .data-page .lb-close{width:44px;height:44px}
+}
+@media (max-width:520px){
+  body.data-page main{padding:14px 14px calc(76px + env(safe-area-inset-bottom,0px))}
+}

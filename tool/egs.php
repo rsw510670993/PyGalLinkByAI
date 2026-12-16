@@ -13,60 +13,59 @@ if (!is_array(sso_read_cookie(isset($_COOKIE[SSO_COOKIE]) ? (string) $_COOKIE[SS
 <title>数据 · gshelf</title>
 <link rel="stylesheet" href="../assets/app.css?v=<?= rawurlencode((string) filemtime(__DIR__ . '/../assets/app.css')) ?>">
 </head>
-<body>
+<body class="data-page">
 <?php require dirname(__DIR__) . '/includes/header.php'; ?>
 <main>
-  <div class="grid">
-
-    <section class="card" aria-label="筛选">
-      <div class="card-b" style="padding:14px 16px">
-        <div class="filters">
-          <div class="field field-search">
-            <label class="sr-only" for="f-q">搜索</label>
-            <input id="f-q" class="inp" type="search" placeholder="搜索游戏名 / 公司 / 假名" autocomplete="off" enterkeyhint="search">
-          </div>
-          <div class="field"><label for="f-year">年份</label><select id="f-year" class="inp"><option value="">全部</option></select></div>
-          <div class="field"><label for="f-month">月份</label>
-            <select id="f-month" class="inp">
-              <option value="">全部</option>
-              <?php for ($m = 1; $m <= 12; $m++): ?><option value="<?= $m ?>"><?= $m ?>月</option><?php endfor; ?>
-            </select>
-          </div>
-          <div class="field"><label for="f-stage">阶段</label>
-            <select id="f-stage" class="inp">
-              <option value="">全部</option>
-              <option value="downloaded">已下载</option>
-              <option value="linked">有磁链</option>
-              <option value="none">无资源</option>
-              <option value="failed">下载失败</option>
-            </select>
-          </div>
-          <div class="field"><label for="f-brand">公司类型</label>
-            <select id="f-brand" class="inp">
-              <option value="">全部</option>
-              <option value="CIRCLE">社团</option>
-              <option value="CORPORATION">企业</option>
-            </select>
-          </div>
-          <button id="f-apply" class="btn primary" type="button">筛选</button>
-        </div>
+  <div class="filters">
+    <label class="search">
+      <span class="sr-only">搜索</span>
+      <input id="f-q" type="search" placeholder="搜索游戏名 / 公司 / 假名" autocomplete="off" enterkeyhint="search">
+    </label>
+    <details class="more" id="f-more">
+      <summary>筛选</summary>
+      <div class="fp">
+        <label><span>年份</span><select id="f-year"><option value="">全部</option></select></label>
+        <label><span>月份</span>
+          <select id="f-month">
+            <option value="">全部</option>
+            <?php for ($m = 1; $m <= 12; $m++): ?><option value="<?= $m ?>"><?= $m ?> 月</option><?php endfor; ?>
+          </select>
+        </label>
+        <label><span>阶段</span>
+          <select id="f-stage">
+            <option value="">全部</option>
+            <option value="downloaded">已下载</option>
+            <option value="linked">有磁链</option>
+            <option value="none">无资源</option>
+            <option value="failed">下载失败</option>
+          </select>
+        </label>
+        <label><span>公司类型</span>
+          <select id="f-brand">
+            <option value="">全部</option>
+            <option value="CIRCLE">社团</option>
+            <option value="CORPORATION">企业</option>
+          </select>
+        </label>
+        <button type="button" class="reset" id="f-reset">重置筛选</button>
       </div>
-    </section>
-
-    <section class="card" aria-label="EGS 清单">
-      <div class="card-h">EGS 清单 <span class="muted small" id="list-meta" style="font-weight:400">只读</span></div>
-      <div class="cards" id="cards"><div class="empty">加载中…</div></div>
-      <div class="foot">
-        <span class="num" id="page-info">—</span>
-        <div class="spacer"></div>
-        <button class="btn sm" id="prev" type="button" disabled>上一页</button>
-        <button class="btn sm" id="next" type="button">下一页</button>
-      </div>
-    </section>
-
+    </details>
   </div>
+  <div class="toolbar">
+    <span class="sum" id="summary">…</span>
+    <span class="num" id="count"></span>
+  </div>
+  <div class="cards" id="cards"><div class="empty">加载中…</div></div>
+  <nav class="pager" aria-label="分页">
+    <button id="prev" type="button" disabled>上一页</button>
+    <span id="pageinfo">—</span>
+    <button id="next" type="button" disabled>下一页</button>
+  </nav>
 </main>
-<div class="lightbox" id="lightbox"><span class="lb-close" role="button" aria-label="关闭">×</span><img id="lb-img" alt=""></div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="封面预览">
+  <button class="lb-close" id="lb-close" type="button" aria-label="关闭">×</button>
+  <img id="lb-img" alt="">
+</div>
 <script src="../assets/app.js?v=<?= rawurlencode((string) filemtime(__DIR__ . '/../assets/app.js')) ?>"></script>
 <script>gshelf.initData();</script>
 </body>

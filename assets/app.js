@@ -1,5 +1,6 @@
 /* gshelf 前端：总控（index.php）与数据（tool/egs.php）两页共用。
-   页面只读 + 机械任务开关；判定 / 审核 / 整理由 AI agent（DSH）在会话里通过 CLI 完成。 */
+   页面仅展示：状态、当前任务进度、年历与只读清单；不提供启动、停止或清理入口，
+   任务执行只在 CLI / DSH 侧进行。 */
 (function () {
   'use strict';
 
@@ -7,8 +8,8 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
-  /* 封面图片加载失败时按 data-chain 逐级回退，全部失败才显示占位。
-     必须放在顶层：window.gshelf 要导出它，卡片内联 onerror 也依赖全局引用。 */
+  /* 封面图片加载失败时按 data-chain 逐级回退，全部失败则交给容器显示占位。
+     必须放在顶层：window.gshelf 要导出它，数据页的事件委托也调用它。 */
   function nextCover(img) {
     let chain = [];
     try { chain = JSON.parse(img.dataset.chain || '[]'); } catch (e) { chain = []; }
@@ -18,9 +19,8 @@
       return;
     }
     const box = img.parentNode;
-    if (!box) return;
-    box.classList.add('ph');
-    box.textContent = '无封面';
+    img.remove();
+    if (box) box.classList.add('noimg');
   }
   /* 结果状态码 → 中文标签（对应后端 egs_organize 的 detail.status） */
   const STATUS_LABEL = {
@@ -48,11 +48,8 @@
     ? new URL(scriptEl.src).pathname.replace(/\/assets\/app\.js.*$/, '')
     : '';
 
-  async function api(action, body) {
-    const options = body
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-      : { cache: 'no-store' };
-    const res = await fetch(`${basePath}/tool/api.php?action=${action}`, options);
+  async function api(action) {
+    const res = await fetch(`${basePath}/tool/api.php?action=${action}`, { cache: 'no-store' });
     let data = {};
     try { data = await res.json(); } catch (e) { /* ignore */ }
     if (!res.ok || data.status === 'error') {
@@ -72,7 +69,7 @@
         const login = await api('115_login_status');
         ok = !!login.logged_in;
       } catch (e) {
-        // 401 是「站点 SSO 未登录」，不是 115 失效，必须分开显示
+        // 401 是「站点 SSO 未登录」，不是 115 失效，必须单独显示
         if (e.payload && String(e.payload.message || '').includes('登录')) {
           $('login-state').innerHTML = '<span class="dot bad"></span><span>站点未登录</span>';
           return ov;
@@ -91,20 +88,10 @@
   function initDashboard() {
     const now = new Date();
     const initialYear = Number(new URLSearchParams(location.search).get('year')) || now.getFullYear();
-    $('start-year').value = $('end-year').value = initialYear;
+    $('cal-year').value = initialYear;
 
     let ov = null;
     let task = null;
-    let prevRunning = false;
-    let busy = false;
-
-    function scope() {
-      return {
-        start_year: Number($('start-year').value) || 0,
-        end_year: Number($('end-year').value) || 0,
-        month: Number($('task-month').value) || 0,
-      };
-    }
 
     function renderTodo() {
       if (!ov) return;
@@ -146,14 +133,9 @@
 
     function renderTask() {
       const running = !!(task && task.running);
-      $('btn-sync').disabled = busy || running || !ov;
-      $('btn-thumb').disabled = busy || running || !ov;
-      $('btn-stop').hidden = !running;
-      $('btn-stop').disabled = false;
-
-      $('thumb-sub').textContent = ov ? `${ov.cover_missing_downloaded} 条` : '';
 
       const state = $('task-state');
+      state.title = '';
       if (running) { state.className = 'pill p-info'; state.textContent = '运行中'; }
       else if (task && task.job_id) {
         const ok = task.outcome === 'complete' || task.outcome === 'partial' || task.outcome === 'stopped';
@@ -186,45 +168,19 @@
 
     async function poll() {
       try {
-        const t = await api('pipeline_status');
-        const wasRunning = prevRunning;
-        task = t;
-        prevRunning = !!t.running;
-        // 封面抓取刚完成：未取到的多半是源站下架或 Getchu 无收录，页面只提示不代跑
-        if (wasRunning && !t.running && t.action === 'thumb' && t.outcome !== 'error') {
-          $('control-msg').textContent = '封面抓取完成；仍缺的多是源站已下架或无可用编号。';
-        }
+        task = await api('pipeline_status');
         renderTask();
       } catch (e) {
         const needLogin = e.payload && String(e.payload.message || '').includes('登录');
-        $('control-msg').innerHTML = needLogin
-          ? '站点登录已过期 · <a href="/login">重新登录</a>'
-          : `状态读取失败：${esc(e.message)}`;
-      }
-    }
-
-    async function start(action) {
-      if (busy) return;
-      const sc = scope();
-      if (!sc.start_year || !sc.end_year) { $('control-msg').textContent = '请填写起止年份'; return; }
-      if (sc.end_year < sc.start_year) { $('control-msg').textContent = '结束年份不能小于起始年份'; return; }
-      busy = true;
-      $('btn-sync').disabled = true;
-      $('btn-thumb').disabled = true;
-      try {
-        const res = await api('pipeline_start', { action, start_year: sc.start_year, end_year: sc.end_year, month: sc.month, execute: false });
-        $('control-msg').textContent = res.message || '已启动';
-        await poll();
-      } catch (e) {
-        $('control-msg').textContent = e.message;
-      } finally {
-        busy = false;
-        renderTask();
+        const state = $('task-state');
+        state.className = 'pill p-err';
+        state.textContent = needLogin ? '站点登录已过期' : '状态读取失败';
+        state.title = e.message || '';
       }
     }
 
     async function loadCalendar() {
-      const year = Number($('start-year').value) || new Date().getFullYear();
+      const year = Number($('cal-year').value) || new Date().getFullYear();
       try {
         const res = await api(`calendar&year=${year}`);
         const years = Array.isArray(res.years) ? res.years : [];
@@ -244,35 +200,7 @@
       }
     }
 
-    async function prune(execute) {
-      $('prune-msg').textContent = execute ? '执行中…' : '预览中…';
-      try {
-        const res = await api('agent_job_prune', {
-          keep: Number($('m-keep').value) || 0,
-          days: Number($('m-days').value) || 0,
-          db_keep: Number($('m-dbkeep').value) || 0,
-          db_days: Number($('m-days').value) || 0,
-          execute: execute,
-        });
-        $('prune-msg').textContent = res.message || JSON.stringify(res);
-      } catch (e) {
-        $('prune-msg').textContent = `失败：${e.message}`;
-      }
-    }
-
-    $('btn-sync').addEventListener('click', () => start('sync'));
-    $('btn-thumb').addEventListener('click', () => start('thumb'));
-    $('btn-stop').addEventListener('click', async () => {
-      if (!task || !task.job_id) return;
-      $('btn-stop').disabled = true;
-      try {
-        const res = await api('pipeline_stop', { job_id: task.job_id });
-        $('control-msg').textContent = res.message || '已请求停止';
-      } catch (e) { $('control-msg').textContent = e.message; }
-    });
-    $('start-year').addEventListener('change', loadCalendar);
-    $('btn-prune-preview').addEventListener('click', () => prune(false));
-    $('btn-prune-run').addEventListener('click', () => prune(true));
+    $('cal-year').addEventListener('change', loadCalendar);
 
     loadTop().then((data) => { ov = data; renderTask(); }).catch(() => {});
     loadCalendar();
@@ -288,75 +216,76 @@
     const PAGE_SIZE = 24;
     let page = 1;
     let total = 0;
+    let searchTimer = null;
+    let reqSeq = 0;
+
+    const STAGE_TEXT = { downloaded: '已下载', linked: '有磁链', none: '无资源', failed: '下载失败' };
+    const BRAND_TEXT = { CIRCLE: '社团', CORPORATION: '企业' };
 
     function stageOf(r) {
-      if (Number(r.download_failed)) return ['failed', '下载失败', 'p-err'];
-      if (Number(r.magnet_duplicate)) return ['dup', '重复', 'p-mute'];
-      if (Number(r.downloaded)) return ['downloaded', '已下载', 'p-ok'];
-      if (Number(r.submitted_115)) return ['submitted', '已提交', 'p-info'];
-      if (r.link) return ['linked', '有磁链', 'p-warn'];
-      return ['none', '无资源', 'p-mute'];
+      if (Number(r.download_failed)) return { key: 'failed', label: '下载失败' };
+      if (Number(r.magnet_duplicate)) return { key: 'dup', label: '重复' };
+      if (Number(r.downloaded)) return { key: 'downloaded', label: '已下载' };
+      if (Number(r.submitted_115)) return { key: 'submitted', label: '已提交' };
+      if (r.link) return { key: 'linked', label: '有磁链' };
+      return { key: 'none', label: '无资源' };
     }
 
     /* 封面地址链：getchu → dlsite → dmm → 官网，按序回退（与后端 has_cover 同口径） */
     function coverChain(r) {
       const list = [];
       if (r.getchu_id) {
-        const gid = esc(String(r.getchu_id));
+        const gid = String(r.getchu_id);
         list.push(`${basePath}/thumbnails/web/${gid}.webp`, `${basePath}/thumbnails/${gid}.jpg`);
       }
       if (r.dlsite_id) {
-        const did = esc(String(r.dlsite_id));
+        const did = String(r.dlsite_id);
         list.push(`${basePath}/thumbnails/web/dlsite/${did}.webp`, `${basePath}/thumbnails/dlsite/${did}.jpg`);
       }
-      if (r.dmm) list.push(`${basePath}/thumbnails/web/dmm/${esc(String(r.dmm))}.webp`);
-      if (r.egs_id) list.push(`${basePath}/thumbnails/web/official/${esc(String(r.egs_id))}.webp`);
+      if (r.dmm) list.push(`${basePath}/thumbnails/web/dmm/${String(r.dmm)}.webp`);
+      if (r.egs_id) list.push(`${basePath}/thumbnails/web/official/${String(r.egs_id)}.webp`);
       return list;
     }
 
-    function cover(r) {
-      const list = coverChain(r);
-      if (!list.length) return '<div class="cov ph">无封面</div>';
-      return `<div class="cov"><img loading="lazy" alt="" src="${list[0]}"`
-        + ` data-chain="${esc(JSON.stringify(list.slice(1)))}" onerror="gshelf.nextCover(this)"></div>`;
+    function cardHtml(r) {
+      const st = stageOf(r);
+      const chain = coverChain(r);
+      const sub = [];
+      if (r.company) sub.push(`<span class="co">${esc(r.company)}</span>`);
+      if (r.company && r.date) sub.push('<span class="sep">·</span>');
+      if (r.date) sub.push(`<span class="dt">${esc(r.date)}</span>`);
+      const img = chain.length
+        ? `<img loading="lazy" alt="" src="${esc(chain[0])}" data-chain="${esc(JSON.stringify(chain.slice(1)))}">`
+        : '';
+      return `<article class="game" data-stage="${st.key}">`
+        + `<div class="art${chain.length ? '' : ' noimg'}">${img}<span class="st">${st.label}</span></div>`
+        + `<div class="meta"><h3 class="tt">${esc(r.name)}</h3><div class="sub">${sub.join('')}</div></div>`
+        + `</article>`;
+    }
+
+    function summaryText() {
+      const parts = [];
+      const year = $('f-year').value, month = $('f-month').value;
+      const stage = $('f-stage').value, brand = $('f-brand').value, q = $('f-q').value.trim();
+      if (year) parts.push(year + ' 年');
+      if (month) parts.push(month + ' 月');
+      if (stage) parts.push(STAGE_TEXT[stage] || stage);
+      if (brand) parts.push(BRAND_TEXT[brand] || brand);
+      if (q) parts.push('“' + q + '”');
+      return parts.length ? parts.join(' · ') : '全部作品';
     }
 
     function render(data) {
       total = Number(data.total || 0);
       const rows = data.data || [];
-      $('cards').innerHTML = rows.length ? rows.map((r) => {
-        const [stage, label, cls] = stageOf(r);
-        const sub = [r.company, r.date].filter(Boolean).map(esc).join(' · ');
-        const note = r.comment ? `<div class="note">${esc(r.comment)}</div>` : '';
-        const review = r.review_status === 'pending'
-          ? '<span class="pill p-warn">待审</span>' : '';
-        const score = (r.best_score !== null && r.best_score !== undefined && r.best_score !== '')
-          ? `<span class="pill p-mute">${Math.round(Number(r.best_score))} 分</span>` : '';
-        const chain = coverChain(r);
-        const open = chain.length ? ` data-cover="${esc(chain[0])}"` : '';
-        return `<div class="game" data-stage="${stage}"${open}>`
-          + cover(r)
-          + `<div class="meta"><div class="t">${esc(r.name)}</div>`
-          + `<div class="s">${sub}</div>`
-          + `<div class="badges"><span class="pill ${cls}">${label}</span>${review}${score}</div>${note}</div></div>`;
-      }).join('') : '<div class="empty">没有符合条件的记录</div>';
-
       const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-      $('page-info').textContent = `第 ${page} / ${pages} 页 · 共 ${total.toLocaleString('zh-CN')} 条`;
+      $('count').textContent = `共 ${total.toLocaleString('zh-CN')} 条`;
+      $('pageinfo').textContent = `第 ${page} / ${pages} 页`;
       $('prev').disabled = page <= 1;
       $('next').disabled = page >= pages;
-      $('list-meta').textContent = `只读 · 共 ${total.toLocaleString('zh-CN')} 条`;
-
-      $('cards').querySelectorAll('[data-cover]').forEach((el) => {
-        el.addEventListener('click', (ev) => {
-          const img = el.querySelector('.cov img');
-          const url = (img && img.getAttribute('src')) || el.getAttribute('data-cover');
-          if (!url) return;
-          ev.preventDefault();
-          $('lb-img').src = url;
-          $('lightbox').classList.add('on');
-        });
-      });
+      $('cards').innerHTML = rows.length
+        ? rows.map(cardHtml).join('')
+        : '<div class="empty">没有符合条件的记录</div>';
     }
 
     function query() {
@@ -372,12 +301,19 @@
     }
 
     async function load() {
+      const seq = ++reqSeq;
       if (!$('cards').querySelector('.game')) $('cards').innerHTML = '<div class="empty">加载中…</div>';
+      $('summary').textContent = summaryText();
       try {
         const data = await api(`egs_games&${query()}`);
+        if (seq !== reqSeq) return;
         render(data);
       } catch (e) {
-        $('cards').innerHTML = `<div class="err-box">加载失败：${esc(e.message)}</div>`;
+        if (seq !== reqSeq) return;
+        $('cards').innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+        $('pageinfo').textContent = '—';
+        $('prev').disabled = true;
+        $('next').disabled = true;
       }
     }
 
@@ -390,21 +326,73 @@
       } catch (e) { /* 年份下拉不是关键路径 */ }
     }
 
-    $('f-apply').addEventListener('click', () => { page = 1; load(); });
-    $('f-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { page = 1; load(); } });
-    // 输入即搜（主流做法，400ms 防抖），下拉改变也即时生效
-    let searchTimer = null;
-    $('f-q').addEventListener('input', () => {
+    function setSelect(id, value) {
+      const el = $(id);
+      if (!value) return;
+      if ([...el.options].some((o) => o.value === value)) el.value = value;
+    }
+
+    function reload() {
+      clearTimeout(searchTimer);
+      page = 1;
+      load();
+    }
+
+    /* 封面加载失败时用捕获阶段的事件委托逐级回退，不用卡片内联事件。 */
+    $('cards').addEventListener('error', (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      nextCover(img);
+    }, true);
+
+    /* 点击封面或卡片打开大图；没有可用封面时不打开。 */
+    $('cards').addEventListener('click', (e) => {
+      const game = e.target.closest('.game');
+      if (!game) return;
+      const img = game.querySelector('.art img');
+      if (!img) return;
+      const src = img.currentSrc || img.getAttribute('src');
+      if (!src) return;
+      $('lb-img').src = src;
+      $('lb').classList.add('on');
+    });
+    $('lb').addEventListener('click', (e) => {
+      if (e.target === $('lb') || e.target.id === 'lb-close') $('lb').classList.remove('on');
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') $('lb').classList.remove('on');
+    });
+
+    $('f-q').addEventListener('input', (e) => {
+      if (e.isComposing) return;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => { page = 1; load(); }, 400);
     });
-    ['f-year', 'f-month', 'f-stage', 'f-brand'].forEach((id) => {
-      $(id).addEventListener('change', () => { page = 1; load(); });
+    $('f-q').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      reload();
     });
-    $('prev').addEventListener('click', () => { if (page > 1) { page--; load(); } });
-    $('next').addEventListener('click', () => { page++; load(); });
-    $('lightbox').addEventListener('click', (e) => {
-      if (e.target.id === 'lightbox' || e.target.classList.contains('lb-close')) $('lightbox').classList.remove('on');
+    ['f-year', 'f-month', 'f-stage', 'f-brand'].forEach((id) => {
+      $(id).addEventListener('change', reload);
+    });
+    $('f-reset').addEventListener('click', () => {
+      $('f-year').value = '';
+      $('f-month').value = '';
+      $('f-stage').value = '';
+      $('f-brand').value = '';
+      $('f-q').value = '';
+      reload();
+    });
+    $('prev').addEventListener('click', () => {
+      if (page > 1) { page--; load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    });
+    $('next').addEventListener('click', () => {
+      const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page < pages) { page++; load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    });
+    document.addEventListener('click', (e) => {
+      const more = $('f-more');
+      if (more && more.open && !more.contains(e.target)) more.open = false;
     });
 
     // 支持从总控年历带筛选条件跳进来（egs.php?year=2026&month=3&stage=downloaded）
@@ -412,15 +400,15 @@
     const presetYear = urlParams.get('year') || '';
     const presetMonth = urlParams.get('month') || '';
     const presetStage = urlParams.get('stage') || '';
-    if (presetMonth) $('f-month').value = presetMonth;
-    if (presetStage) $('f-stage').value = presetStage;
+    setSelect('f-month', presetMonth);
+    setSelect('f-stage', presetStage);
     // 年份下拉的选项由 loadYears 异步填充，必须等它渲染完再赋值。
-    // 没有显式 year 参数时默认落在今年：否则「全部」按 date 升序只会翻到 2005 年的老记录。
+    // 没有显式 year 参数时默认落在今年；今年没有数据时退回「全部」。
     const defaultYear = presetYear || String(new Date().getFullYear());
     loadYears().then(() => {
       const yearSel = $('f-year');
-      // 该年没有数据时 option 不存在，赋值会被忽略，自然退回「全部」
-      if (defaultYear) yearSel.value = defaultYear;
+      if (defaultYear && [...yearSel.options].some((o) => o.value === defaultYear)) yearSel.value = defaultYear;
+      else yearSel.value = '';
       load();
     }).catch(() => load());
     loadTop().catch(() => {});
