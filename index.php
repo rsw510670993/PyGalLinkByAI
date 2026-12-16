@@ -4,8 +4,6 @@ if (!is_array(sso_read_cookie(isset($_COOKIE[SSO_COOKIE]) ? (string) $_COOKIE[SS
     header('Location: /login?next=' . rawurlencode((string) ($_SERVER['REQUEST_URI'] ?? '/gshelf/')), true, 302);
     exit;
 }
-$monthOpts = '<option value="0">全年</option>';
-for ($m = 1; $m <= 12; $m++) $monthOpts .= "<option value=\"{$m}\">{$m}月</option>";
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -20,34 +18,6 @@ for ($m = 1; $m <= 12; $m++) $monthOpts .= "<option value=\"{$m}\">{$m}月</opti
 <main>
   <div class="grid">
 
-    <section class="card" aria-label="控制器">
-      <div class="card-h">控制器</div>
-      <div class="card-b">
-        <!-- 方案 1：年份整体框 + 月份同行（保守优化） -->
-        <div class="control">
-          <div class="ctl-group">
-            <span class="ctl-label">范围</span>
-            <div class="scope-row">
-              <div class="yr-range">
-                <input id="start-year" class="inp num" type="number" min="1980" max="3000" aria-label="起始年">
-                <span class="sep">至</span>
-                <input id="end-year" class="inp num" type="number" min="1980" max="3000" aria-label="结束年">
-              </div>
-              <select id="task-month" class="inp" aria-label="月份"><?= $monthOpts ?></select>
-            </div>
-          </div>
-          <div class="ctl-group">
-            <span class="ctl-label">动作</span>
-            <div class="action-row">
-              <button id="btn-sync" class="btn primary big" type="button">同步<small>清单 + 磁链</small></button>
-              <button id="btn-thumb" class="btn big" type="button">抓封面<small id="thumb-sub"></small></button>
-            </div>
-          </div>
-        </div>
-        <div class="hint" id="control-msg" role="status"></div>
-      </div>
-    </section>
-
     <section class="card" aria-label="待办">
       <div class="card-h">待办 <span class="muted small" id="todo-updated" style="font-weight:400"></span></div>
       <div class="card-b">
@@ -61,8 +31,7 @@ for ($m = 1; $m <= 12; $m++) $monthOpts .= "<option value=\"{$m}\">{$m}月</opti
     </section>
 
     <section class="card" aria-label="当前任务">
-      <div class="card-h">当前任务 <span class="pill p-mute" id="task-state">空闲</span>
-        <button id="btn-stop" class="btn" type="button" hidden>停止</button></div>
+      <div class="card-h">当前任务 <span class="pill p-mute" id="task-state">空闲</span></div>
       <div class="card-b">
         <div class="bar"><i id="bar" style="width:0%"></i></div>
         <div class="task-hero" style="margin-top:14px">
@@ -79,7 +48,9 @@ for ($m = 1; $m <= 12; $m++) $monthOpts .= "<option value=\"{$m}\">{$m}月</opti
     </section>
 
     <section class="card" aria-label="年历">
-      <div class="card-h">年历</div>
+      <div class="card-h">年历
+        <input id="cal-year" class="inp num" type="number" min="1980" max="3000" aria-label="年份" style="width:96px;margin-left:auto">
+      </div>
       <div class="card-b" style="padding:0 18px 0">
         <div class="table-wrap">
         <table class="cal">
@@ -92,22 +63,6 @@ for ($m = 1; $m <= 12; $m++) $monthOpts .= "<option value=\"{$m}\">{$m}月</opti
         </div>
       </div>
       <div class="legend"><span><i style="background:var(--ok-soft)"></i>下载齐</span><span><i style="background:var(--warn-soft)"></i>有缺口</span><span><i style="background:var(--surface-2)"></i>无数据</span></div>
-    </section>
-
-    <section class="card" aria-label="维护">
-      <details class="fold">
-        <summary>维护 · 清理任务记录与 db 快照</summary>
-        <div class="fold-b">
-          <div class="control">
-            <div class="field"><label for="m-keep">任务记录保留个数</label><input id="m-keep" class="inp num" type="number" value="50" min="0"></div>
-            <div class="field"><label for="m-days">保留天数</label><input id="m-days" class="inp num" type="number" value="14" min="0"></div>
-            <div class="field"><label for="m-dbkeep">db 快照保留个数</label><input id="m-dbkeep" class="inp num" type="number" value="3" min="0"></div>
-            <button id="btn-prune-preview" class="btn" type="button">预览清理</button>
-            <button id="btn-prune-run" class="btn" type="button">执行清理</button>
-          </div>
-          <div class="hint" id="prune-msg"></div>
-        </div>
-      </details>
     </section>
 
   </div>
