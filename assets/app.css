@@ -371,10 +371,18 @@ body.data-page main{max-width:1240px;padding:18px 24px 64px}
 .data-page .fp .reset:hover{background:var(--surface-2);color:var(--text)}
 .data-page .fp .reset:focus-visible{outline:none;box-shadow:var(--focus)}
 
-/* 条件摘要 + 总数 */
-.data-page .toolbar{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 14px;font-size:12px;color:var(--muted)}
-.data-page .toolbar .sum{color:var(--text);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* 条件摘要 + 总数 + 月份快翻（同一行，摘要可截断） */
+.data-page .toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 14px;font-size:12px;color:var(--muted)}
+.data-page .tb-left{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto}
+.data-page .toolbar .sum{color:var(--text);font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
 .data-page .toolbar #count{flex:none;white-space:nowrap}
+.data-page .mnav{display:flex;align-items:center;gap:2px;flex:none;padding:2px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
+.data-page .mnav[hidden]{display:none}
+.data-page .mnav button{width:30px;height:30px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--text);
+  font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.data-page .mnav button:hover{background:var(--surface-2)}
+.data-page .mnav button:focus-visible{outline:none;box-shadow:var(--focus)}
+.data-page .mnav span{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.2;white-space:nowrap;padding:0 4px;font-variant-numeric:tabular-nums}
 
 /* 卡片网格：白底圆角细边框，3/4 cover 铺满，状态胶囊位于封面右上角 */
 .data-page .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;padding:0;align-items:start}
@@ -383,6 +391,13 @@ body.data-page main{max-width:1240px;padding:18px 24px 64px}
   border:1px solid var(--border);border-radius:14px;overflow:hidden;text-decoration:none;
   transition:transform .2s ease,box-shadow .2s ease}
 .data-page .game:hover{transform:translateY(-3px);box-shadow:0 12px 26px -14px rgba(20,35,70,.35)}
+.data-page .game[data-detail="0"]{cursor:zoom-in}
+.data-page .game[data-detail="0"]:not(.has-cover){cursor:default}
+.data-page .game[data-detail="0"]:not(.has-cover):hover{transform:none;box-shadow:none}
+/* 有明细内容的卡片：封面左下角标「详情」，与右上角状态胶囊分开 */
+.data-page .hd{position:absolute;left:8px;bottom:8px;z-index:2;display:inline-flex;align-items:center;
+  padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.86);color:#1a2130;font-size:10px;font-weight:600;line-height:1.2;
+  white-space:nowrap;box-shadow:0 2px 6px rgba(10,20,40,.15);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .data-page .art{position:relative;width:100%;aspect-ratio:3/4;flex:none;overflow:hidden;background:var(--dp-art)}
 .data-page .art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
 .data-page .art.noimg img{display:none}
@@ -415,6 +430,74 @@ body.data-page main{max-width:1240px;padding:18px 24px 64px}
 .data-page .pager button[disabled]{opacity:.35;cursor:default}
 .data-page .pager span{font-variant-numeric:tabular-nums}
 
+/* 游戏详情弹层：桌面居中卡片，内部滚动；关闭按钮固定在面板右上角 */
+.data-page .gmodal{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:rgba(8,10,16,.55)}
+.data-page .gmodal[hidden]{display:none}
+.data-page .gm-panel{position:relative;display:flex;width:min(760px,100%);max-height:86vh;min-width:0;background:var(--surface);
+  border:1px solid var(--border);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden;outline:none}
+.data-page .gm-scroll{width:100%;min-width:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:20px 20px 24px}
+.data-page .gm-close{position:absolute;top:12px;right:12px;z-index:2;display:flex;align-items:center;justify-content:center;
+  width:40px;height:40px;padding:0;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--muted);
+  font:inherit;font-size:22px;line-height:1;cursor:pointer}
+.data-page .gm-close:hover{background:var(--surface-2);color:var(--text)}
+.data-page .gm-close:focus-visible{outline:none;box-shadow:var(--focus)}
+.data-page .gm-state{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  padding:24px 8px;text-align:center;color:var(--muted);font-size:13px}
+.data-page .gm-err-msg{color:var(--err);max-width:100%;overflow-wrap:anywhere}
+.data-page .gm-back{display:inline-flex;align-items:center;min-height:40px;margin:0 0 6px;padding:0 10px;border:0;border-radius:9px;
+  background:transparent;color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.data-page .gm-back:hover{background:var(--surface-2);color:var(--text)}
+.data-page .gm-back:focus-visible{outline:none;box-shadow:var(--focus)}
+/* hero：左封面 132px + 右信息；右侧留出关闭按钮的位置，标题不压按钮 */
+.data-page .gm-hero{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:start}
+.data-page .gm-cover{position:relative;display:block;width:100%;aspect-ratio:3/4;padding:0;border:1px solid var(--border);
+  border-radius:12px;overflow:hidden;background:var(--dp-art);cursor:zoom-in}
+.data-page .gm-cover img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.data-page .gm-cover.noimg{cursor:default}
+.data-page .gm-cover.noimg img{display:none}
+.data-page .gm-cover.noimg::after{content:"无封面";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:var(--muted);font-size:12px;letter-spacing:.06em}
+.data-page .gm-cover:focus-visible{outline:none;box-shadow:var(--focus)}
+.data-page .gm-info{min-width:0;padding-right:36px}
+.data-page .gm-title{margin:0 0 8px;font-size:17px;line-height:1.35;font-weight:700;color:var(--text);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.data-page .gm-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.data-page .gm-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:0 0 10px;font-size:12.5px;line-height:1.5}
+.data-page .gm-facts dt{color:var(--muted);white-space:nowrap}
+.data-page .gm-facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.data-page .gm-ext{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--border);border-radius:10px;
+  background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
+.data-page .gm-ext:hover{background:var(--surface-2)}
+.data-page .gm-ext:focus-visible{outline:none;box-shadow:var(--focus)}
+/* 区块 */
+.data-page .gm-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.data-page .gm-sec-title{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--text)}
+.data-page .gm-empty{padding:6px 2px;color:var(--muted);font-size:12.5px}
+.data-page .gm-empty-sm{padding:2px 10px 4px}
+/* 合集包 */
+.data-page .gm-bundle{margin-top:6px}
+.data-page .gm-bundle-h{display:flex;flex-direction:column;gap:2px;min-width:0;padding:4px 10px 2px}
+.data-page .gm-bundle-label{font-size:12.5px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.data-page .gm-bundle-path{font-size:12px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* 关联标签：统一淡底，短宽不挤压 */
+.data-page .gm-pill{flex:none;display:inline-block;max-width:6em;padding:4px 8px;border-radius:7px;background:var(--accent-soft);
+  color:var(--accent);font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+/* 关联/成员行：button reset，整行可点，触控高 >= 40px */
+.data-page .gm-row{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:44px;padding:9px 10px;margin:0;
+  border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.data-page .gm-row:hover{background:var(--surface-2)}
+.data-page .gm-row:focus-visible{outline:none;box-shadow:var(--focus)}
+.data-page .gm-row-static{cursor:default}
+.data-page .gm-row-static:hover{background:transparent}
+.data-page .gm-row-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
+.data-page .gm-row-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font-size:13px;font-weight:600;line-height:1.4;color:var(--text);overflow-wrap:anywhere}
+.data-page .gm-one{-webkit-line-clamp:1;width:100%}
+.data-page .gm-row-sub{font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.data-page .gm-unrec{color:var(--faint)}
+
 /* 灯箱（大图预览） */
 .data-page .lb{position:fixed;inset:0;z-index:100;padding:24px;display:none;align-items:center;justify-content:center;
   background:rgba(6,8,12,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -436,6 +519,15 @@ body.data-page main{max-width:1240px;padding:18px 24px 64px}
   .data-page .tt{font-size:12.5px}
   .data-page .pager{gap:10px;margin-top:24px}
   .data-page .pager button{height:44px;padding:0 16px}
+  .data-page .mnav button{width:40px;height:40px;font-size:20px}
+  /* 详情弹层：底部抽屉，底部留 safe-area */
+  .data-page .gmodal{padding:0;align-items:flex-end}
+  .data-page .gm-panel{width:100%;max-width:100%;max-height:92vh;border-radius:18px 18px 0 0;border-bottom:0}
+  .data-page .gm-scroll{padding:18px 14px calc(22px + env(safe-area-inset-bottom,0px))}
+  .data-page .gm-close{top:10px;right:10px;width:42px;height:42px;font-size:24px}
+  .data-page .gm-hero{grid-template-columns:96px minmax(0,1fr);gap:12px}
+  .data-page .gm-info{padding-right:46px}
+  .data-page .gm-title{font-size:16px}
   .data-page .lb{padding:16px}
   .data-page .lb-close{width:44px;height:44px}
 }

@@ -52,7 +52,14 @@ if (!is_array(sso_read_cookie(isset($_COOKIE[SSO_COOKIE]) ? (string) $_COOKIE[SS
     </details>
   </div>
   <div class="toolbar">
-    <span class="sum" id="summary">…</span>
+    <div class="tb-left">
+      <div class="mnav" id="mnav" hidden>
+        <button type="button" id="m-prev" aria-label="上一月" title="上一月（←）">‹</button>
+        <span id="m-now"></span>
+        <button type="button" id="m-next" aria-label="下一月" title="下一月（→）">›</button>
+      </div>
+      <span class="sum" id="summary">…</span>
+    </div>
     <span class="num" id="count"></span>
   </div>
   <div class="cards" id="cards"><div class="empty">加载中…</div></div>
@@ -62,6 +69,7 @@ if (!is_array(sso_read_cookie(isset($_COOKIE[SSO_COOKIE]) ? (string) $_COOKIE[SS
     <button id="next" type="button" disabled>下一页</button>
   </nav>
 </main>
+<div class="gmodal" id="gmodal" role="dialog" aria-modal="true" aria-labelledby="gm-title" hidden></div>
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="封面预览">
   <button class="lb-close" id="lb-close" type="button" aria-label="关闭">×</button>
   <img id="lb-img" alt="">

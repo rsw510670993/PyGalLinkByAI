@@ -106,6 +106,21 @@ if ($action === 'egs_games') {
     json_response($data);
 }
 
+if ($action === 'egs_game') {
+    // 公开只读：单个作品详情（与 egs_games 一样不走 SSO）。
+    $rawId = isset($_GET['egs_id']) ? trim(strval($_GET['egs_id'])) : '';
+    if (!preg_match('/^[1-9][0-9]*$/', $rawId)) {
+        http_response_code(404);
+        json_response(['status' => 'error', 'code' => 404, 'message' => '缺少或无效的 egs_id']);
+    }
+    $id = intval($rawId);
+    [$code, $data] = run_cli(['egs', 'detail', '--egs-id', strval($id)]);
+    if (is_array($data) && ($data['status'] ?? '') === 'error') {
+        http_response_code(404);
+    }
+    json_response($data);
+}
+
 if ($action === 'pipeline_status') {
     [$code, $data] = run_cli(['status'], 'pipeline_entry.py');
     json_response($data);

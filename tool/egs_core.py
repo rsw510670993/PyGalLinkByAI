@@ -21,7 +21,9 @@ from bs4 import BeautifulSoup
 from . import egs_extids
 from .runtime import repo_root, share_sqlite_wal_files
 
-EGS_SQL_URL = "https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/sql_for_erogamer_form.php"
+# 旧域名 erogamescape.dyndns.org 会 301 到 erogamescape.org，requests.post 跟随
+# 301 会变成 GET 并丢掉 sql 表单数据；直接 POST 新域名才真正执行 SQL。
+EGS_SQL_URL = "https://erogamescape.org/~ap2/ero/toukei_kaiseki/sql_for_erogamer_form.php"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
     "Accept-Language": "ja,en;q=0.8",

@@ -270,7 +270,9 @@ def sibling_conflict(game_name, candidate_title, siblings):
     # 本体名或本体主标题出现在候选里 → 同作变体（如 Lilitales 与 Lilitales -append disc-）。
     if body in key or (len(main) >= 4 and main in key):
         return False, None
-    for kind, name in siblings or ():
+    # 兼容旧 2 元素 [kind, name] 与新 4 元素 [kind, name, other_id, dir] 缓存项。
+    for item in siblings or ():
+        kind, name = item[0], item[1]
         if kind not in _SIBLING_KINDS:
             continue
         sibling = _route_key(name)

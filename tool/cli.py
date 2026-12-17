@@ -549,6 +549,17 @@ def cmd_egs_games(args):
                WHERE b.company IN (egs_games.company, egs_games.egs_company)
           ) AS review_blacklisted
         """
+        # 卡片「有明细」标识：同一资源包还有别的成员记录才算合集包。
+        if {"egs_artifacts", "egs_artifact_links"} <= tables:
+            review_select += """
+        , EXISTS (
+              SELECT 1 FROM egs_artifact_links mine
+                JOIN egs_artifact_links other ON other.artifact_id = mine.artifact_id
+                 AND other.egs_id <> mine.egs_id
+                JOIN egs_games member ON member.egs_id = other.egs_id
+               WHERE mine.egs_id = egs_games.egs_id
+          ) AS has_bundle
+            """
         ext_cols = egs_extids.external_id_columns()
         rows = cur.execute(
             f"""
@@ -572,8 +583,20 @@ def cmd_egs_games(args):
             """,
             params + [per_page, start],
         ).fetchall()
+        # has_detail：详情弹层有没有可展示的内容（关联作品 / 合集包成员 / 资源归属）。
+        # 前端据此区分点击行为：有点开详情，没有点开封面大图。
+        from tool.egs_magnet import relations_for
+
+        data = []
+        for r in rows:
+            d = dict(r)
+            has_bundle = bool(d.pop("has_bundle", 0))
+            has_owner = bool(d.get("duplicate_of_name")) and d.get("duplicate_of_egs_id") is not None
+            has_rel = bool(relations_for(d["egs_id"]))
+            d["has_detail"] = 1 if (has_rel or has_bundle or has_owner) else 0
+            data.append(d)
         _print({
-            "data": [dict(r) for r in rows],
+            "data": data,
             "current_page": page,
             "per_page": per_page,
             "total": int(total or 0),
@@ -582,6 +605,212 @@ def cmd_egs_games(args):
             "review": getattr(args, "review", "") or "",
             "q": args.q or "",
         })
+    finally:
+        conn.close()
+
+
+_DETAIL_GAME_FIELDS = (
+    "egs_id", "date", "name", "company", "name_kana", "brand_kind",
+    "release_ts", "actual_release_ts", "getchu_id", "dlsite_id", "dmm", "link",
+    "downloaded", "submitted_115", "download_failed", "magnet_duplicate",
+    "duplicate_of_egs_id", "duplicate_of_name", "duplicate_of_date",
+    "submission_excluded", "resource_kind",
+)
+_DETAIL_RELATION_SQL = (
+    "SELECT egs_id, name, date, company, getchu_id, dlsite_id, dmm FROM egs_games"
+)
+# 关系排序：前作(in sequel) → 续作(out sequel) → fandisk → remake →
+# transplant → bundling → apend → spinoff → free → 其他；同类按 date。
+_DETAIL_RELATION_KIND_RANK = {
+    "fandisk": 2, "remake": 3, "transplant": 4, "bundling": 5,
+    "apend": 6, "spinoff": 7, "free": 8,
+}
+
+
+def _detail_relation_rank(kind, direction):
+    if kind == "sequel" and direction == "in":
+        return 0
+    if kind == "sequel" and direction == "out":
+        return 1
+    return _DETAIL_RELATION_KIND_RANK.get(kind, 9)
+
+
+def _detail_relation_item(kind, direction, name, other_id, matched):
+    return {
+        "kind": kind,
+        "name": name,
+        "dir": direction,
+        "egs_id": int(matched["egs_id"]) if matched is not None else None,
+        # external_egs_id 只给未收录（库内无对应行）的邻居；库内匹配到的用 egs_id。
+        "external_egs_id": None if matched is not None else other_id,
+        "title": str(matched["name"] or name) if matched is not None else name,
+        "date": str(matched["date"] or "") if matched is not None else "",
+        "company": str(matched["company"] or "") if matched is not None else "",
+        "getchu_id": matched["getchu_id"] if matched is not None else None,
+        "dlsite_id": matched["dlsite_id"] if matched is not None else None,
+        "dmm": matched["dmm"] if matched is not None else None,
+    }
+
+
+def cmd_egs_detail(args):
+    """游戏详情（只读）：单作字段 + 关系邻居 + 同资源包成员 + 归属主记录。"""
+    import sqlite3
+    from tool.egs_core import open_egs_db
+    from tool.egs_magnet import relations_for
+
+    egs_id = int(args.egs_id)
+    conn = open_egs_db(getattr(args, "db", None))
+    try:
+        row = conn.execute(
+            "SELECT g.egs_id, g.date, g.name, g.company, g.name_kana, g.brand_kind,"
+            " g.release_ts, g.actual_release_ts, g.getchu_id, g.dlsite_id, g.dmm, g.link,"
+            " g.downloaded, g.submitted_115, g.download_failed, g.magnet_duplicate,"
+            " g.duplicate_of_egs_id, g.submission_excluded, g.resource_kind,"
+            " o.name AS duplicate_of_name, o.date AS duplicate_of_date"
+            " FROM egs_games g LEFT JOIN egs_games o ON o.egs_id = g.duplicate_of_egs_id"
+            " WHERE g.egs_id = ?",
+            (egs_id,),
+        ).fetchone()
+        if row is None:
+            _print({"status": "error", "code": 404, "message": "未找到该作品"})
+            return
+        game = {field: row[field] for field in _DETAIL_GAME_FIELDS}
+
+        relations = []
+        seen = set()
+
+        def add_relation(item):
+            key = (item["kind"], item["dir"], item["egs_id"], item["name"])
+            if key in seen:
+                return
+            seen.add(key)
+            relations.append(item)
+
+        for entry in relations_for(egs_id) or ():
+            if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+                continue
+            kind = str(entry[0] or "")
+            name = str(entry[1] or "")
+            other_id = None
+            direction = ""
+            if len(entry) >= 3 and entry[2] not in (None, ""):
+                other_id = str(entry[2]).strip() or None
+                if len(entry) >= 4 and str(entry[3]) in ("in", "out"):
+                    direction = str(entry[3])
+            if other_id is not None:
+                # 新格式 [kind, 对方名, 对方egs_id, dir]：先按 id 查库，
+                # 查不到再按 name 精确匹配（可能多条），都没有则外部行。
+                matched = None
+                if other_id.isdigit():
+                    matched = conn.execute(
+                        _DETAIL_RELATION_SQL + " WHERE egs_id = ?", (int(other_id),)
+                    ).fetchone()
+                if matched is not None:
+                    matches = [matched]
+                else:
+                    matches = conn.execute(
+                        _DETAIL_RELATION_SQL + " WHERE name = ? ORDER BY egs_id", (name,)
+                    ).fetchall()
+                if matches:
+                    for m in matches:
+                        add_relation(_detail_relation_item(kind, direction, name, other_id, m))
+                else:
+                    add_relation(_detail_relation_item(kind, direction, name, other_id, None))
+            else:
+                # 旧 2 元素缓存 [kind, 对方名]：只按 name 精确匹配，dir 固定 ""。
+                matches = conn.execute(
+                    _DETAIL_RELATION_SQL + " WHERE name = ? ORDER BY egs_id", (name,)
+                ).fetchall()
+                if matches:
+                    for m in matches:
+                        add_relation(_detail_relation_item(kind, "", name, None, m))
+                else:
+                    add_relation(_detail_relation_item(kind, "", name, None, None))
+
+        relations.sort(key=lambda r: (
+            _detail_relation_rank(r["kind"], r["dir"]),
+            r["date"] or "9999-99",
+            r["kind"],
+            r["title"],
+            r["egs_id"] or 0,
+        ))
+
+        bundles = []
+        try:
+            tables = {
+                t[0] for t in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                    " AND name IN ('egs_artifacts','egs_artifact_links')"
+                ).fetchall()
+            }
+            if tables >= {"egs_artifacts", "egs_artifact_links"}:
+                link_rows = conn.execute(
+                    "SELECT a.artifact_id, a.display_name, a.folder_path, a.kind,"
+                    " g.egs_id, g.name, g.date, g.company, g.getchu_id, g.dlsite_id, g.dmm,"
+                    " l.relation, l.source, l.note"
+                    " FROM egs_artifact_links mine"
+                    " JOIN egs_artifacts a ON a.artifact_id = mine.artifact_id"
+                    " JOIN egs_artifact_links l ON l.artifact_id = mine.artifact_id"
+                    "  AND l.egs_id <> mine.egs_id"
+                    " JOIN egs_games g ON g.egs_id = l.egs_id"
+                    " WHERE mine.egs_id = ?"
+                    " ORDER BY a.artifact_id, g.egs_id",
+                    (egs_id,),
+                ).fetchall()
+                grouped = {}
+                for r in link_rows:
+                    art_id = int(r["artifact_id"])
+                    bundle = grouped.get(art_id)
+                    if bundle is None:
+                        display = str(r["display_name"] or "").strip()
+                        folder = str(r["folder_path"] or "").strip()
+                        kind = str(r["kind"] or "").strip()
+                        bundle = {
+                            "artifact_id": art_id,
+                            "label": display or folder or f"资源包 #{art_id}",
+                            "folder_path": folder or None,
+                            "kind": kind if kind in ("folder", "torrent", "both") else "torrent",
+                            "members": [],
+                            "_seen": set(),
+                        }
+                        grouped[art_id] = bundle
+                    member_id = int(r["egs_id"])
+                    if member_id in bundle["_seen"]:
+                        continue
+                    bundle["_seen"].add(member_id)
+                    bundle["members"].append({
+                        "egs_id": member_id,
+                        "name": r["name"] or "",
+                        "date": r["date"] or "",
+                        "company": r["company"] or "",
+                        "relation": r["relation"] or "",
+                        "source": r["source"] or "",
+                        "note": r["note"],
+                        "getchu_id": r["getchu_id"],
+                        "dlsite_id": r["dlsite_id"],
+                        "dmm": r["dmm"],
+                    })
+                for bundle in grouped.values():
+                    bundle.pop("_seen", None)
+                    bundles.append(bundle)
+                bundles.sort(key=lambda b: (-len(b["members"]), b["artifact_id"]))
+        except sqlite3.Error:
+            bundles = []
+
+        owner = None
+        if row["duplicate_of_egs_id"] is not None:
+            owner_row = conn.execute(
+                "SELECT egs_id, name, date FROM egs_games WHERE egs_id = ?",
+                (int(row["duplicate_of_egs_id"]),),
+            ).fetchone()
+            if owner_row is not None:
+                owner = {
+                    "egs_id": int(owner_row["egs_id"]),
+                    "name": owner_row["name"],
+                    "date": owner_row["date"],
+                }
+
+        _print({"game": game, "relations": relations, "bundles": bundles, "owner": owner})
     finally:
         conn.close()
 
@@ -1193,6 +1422,11 @@ def build_parser():
                              choices=["", "downloaded", "linked", "none", "failed"], default="")
     p_egs_games.add_argument("--db", type=str)
     p_egs_games.set_defaults(func=cmd_egs_games)
+
+    p_egs_detail = egs_sub.add_parser("detail", help="只读：单个作品详情（关系 + 资源包）")
+    p_egs_detail.add_argument("--egs-id", type=int, required=True, dest="egs_id")
+    p_egs_detail.add_argument("--db", type=str)
+    p_egs_detail.set_defaults(func=cmd_egs_detail)
 
     p_egs_magnet = egs_sub.add_parser("magnet")
     p_egs_magnet.add_argument("--year", type=int, required=True)
